@@ -19,6 +19,22 @@ VITE_SUPABASE_URL=https://<project-ref>.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<key>
 ```
 
+## Deploy
+
+Vite inlines `VITE_*` values at build time, so `.env.local` must exist while you build —
+without it the bundled app cannot reach Supabase and sign-in fails with
+"Supabase is not configured". The production build now stops with an explicit error when those
+values are missing.
+
+```sh
+npm run build
+npx wrangler deploy --config .output/server/wrangler.json --name samul-bikers-pos
+```
+
+The live app is `https://samul-bikers-pos.samulbikers.workers.dev`. Always pass
+`--name samul-bikers-pos`: the build auto-generates `samulbikers-samul-bikers-pos`, which is a
+different worker and would leave the live URL serving the old code.
+
 ## Database
 
 All business data lives in Supabase. Schema changes belong in `supabase/migrations/`.
