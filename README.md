@@ -72,6 +72,23 @@ M-Pesa sales open a payment dialog with two options:
 
 PayHero settings default to the shop’s Lipwa link and channel ID and can be overridden with `VITE_PAYHERO_PAYMENT_URL` and `VITE_PAYHERO_CHANNEL_ID` in `.env.local`.
 
+## Barcode scanners & thermal printers
+
+The till accepts standard USB/Bluetooth **keyboard-wedge (HID)** barcode scanners and **58 mm / 80 mm ESC/POS direct thermal** receipt printers.
+
+### Barcode scanners
+
+- Scanners must be set to keyboard-wedge mode with an **Enter** suffix. No driver or browser extension is needed.
+- Store the barcode in each product's **SKU / barcode** field. Scanning matches SKU, slug, product ID or title, ignores case and spaces/hyphens, and tolerates leading zeros on EAN/UPC codes.
+- The scan box on **Point of sale** is focused automatically. If focus moves away (for example after tapping a product tile), the POS still captures the next scan on the page. A short confirmation beep sounds on success and a low double beep on an unknown code; turn this off under **Settings → Receipt & tax → Scanner beep**.
+
+### Thermal printers
+
+- Install the printer with its Windows/Android driver, then print a receipt once and select it as the browser's default printer. In Chrome or Edge, enable **kiosk printing** (`--kiosk-printing`) to skip the print dialog for one-tap receipts.
+- Set the roll size under **Settings → Receipt & tax → Thermal printer** (80 mm standard or 58 mm compact). Receipts and Z reports are rendered at that width with zero page margins, monospace text and no background colours.
+- Use **Print test page** to confirm alignment, text width and barcode quality before going live.
+- Every printed receipt includes a Code 128 barcode of the receipt number, so it can be scanned later for returns or lookups.
+
 ## Sign-in
 
 Staff sign in with a username and 4-digit PIN. Accounts are verified against the Supabase `pos_staff_accounts` table through the `pos_staff_login` RPC.

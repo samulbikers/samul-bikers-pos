@@ -64,6 +64,31 @@ describe("Official receipt", () => {
     expect(servedBy(receipt)).toBe("Mary (@mary)");
   });
 
+  it("omits VAT from the printed receipt when VAT is switched off", () => {
+    const vatFree = buildReceipt({
+      receipt: "SBH-00047",
+      createdAt: "2026-11-22T00:40:00+03:00",
+      cashier: "Miriam Wambui",
+      customer: "Walk-in customer",
+      lines: [{ title: "45L Aluminium top box", quantity: 1, unitPrice: 17400, lineTotal: 17400 }],
+      subtotal: 17400,
+      discount: 0,
+      vat: 0,
+      vatRate: 16,
+      vatEnabled: false,
+      total: 17400,
+      paymentMethod: "Cash",
+      settings,
+      branch: "Main branch",
+    });
+
+    const html = receiptToHtml(vatFree);
+
+    expect(html).not.toContain("VAT");
+    expect(html).toContain("TOTAL PAID");
+    expect(vatFree.subtotal - vatFree.discount + vatFree.vat).toBe(vatFree.total);
+  });
+
   it("uses the saved M-Pesa reference on the receipt", () => {
     const paid = buildReceipt({
       receipt: "SBH-00046",

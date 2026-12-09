@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 
 import { formatNairobiDate } from "@/lib/format";
+import { code128bSvg } from "@/lib/printing/barcode";
 import { printDocument } from "@/lib/printing/print-document";
 import type { DbSale, DbSiteSettings } from "@/lib/supabase/types";
 
@@ -32,6 +33,8 @@ export type ReceiptData = {
   subtotal: number;
   discount: number;
   vat: number;
+  vatRate: number;
+  vatEnabled: boolean;
   total: number;
   paymentMethod: string;
   paymentReference: string;
@@ -48,7 +51,10 @@ function settingString(settings: DbSiteSettings | null | undefined, key: string)
   return typeof value === "string" ? value : "";
 }
 
-export function businessFromSettings(settings: DbSiteSettings | null | undefined, branch: string): ReceiptBusiness {
+export function businessFromSettings(
+  settings: DbSiteSettings | null | undefined,
+  branch: string,
+): ReceiptBusiness {
   const address = [
     settings?.address_line1,
     settings?.address_line2,
@@ -79,6 +85,8 @@ export function buildReceipt(input: {
   subtotal: number;
   discount: number;
   vat: number;
+  vatRate?: number | undefined;
+  vatEnabled?: boolean | undefined;
   total: number;
   paymentMethod: string;
   paymentReference?: string | undefined;
@@ -98,6 +106,8 @@ export function buildReceipt(input: {
     subtotal: input.subtotal,
     discount: input.discount,
     vat: input.vat,
+    vatRate: input.vatRate ?? 16,
+    vatEnabled: input.vatEnabled ?? true,
     total: input.total,
     paymentMethod: input.paymentMethod,
     paymentReference:
@@ -112,6 +122,10 @@ export function receiptFromSale(
   settings: DbSiteSettings | null | undefined,
   branch: string,
 ): ReceiptData {
+  const subtotal = Number(sale.subtotal);
+  const discount = Number(sale.discount);
+  const vat = Number(sale.vat);
+  const taxable = subtotal - discount;
   return buildReceipt({
     receipt: sale.receipt,
     createdAt: sale.created_at,
@@ -123,9 +137,11 @@ export function receiptFromSale(
       unitPrice: Number(item.unit_price),
       lineTotal: Number(item.line_total),
     })),
-    subtotal: Number(sale.subtotal),
-    discount: Number(sale.discount),
-    vat: Number(sale.vat),
+    subtotal,
+    discount,
+    vat,
+    vatRate: vat > 0 && taxable > 0 ? Math.round((vat / taxable) * 100) : 16,
+    vatEnabled: vat > 0,
     total: Number(sale.total),
     paymentMethod: sale.payment_method,
     paymentReference: sale.payment_reference ?? undefined,
@@ -178,7 +194,7 @@ export function receiptToHtml(data: ReceiptData) {
   <table>
     <tr><td class="muted">Subtotal</td><td class="num">${money(data.subtotal)}</td></tr>
     <tr><td class="muted">Discounts</td><td class="num">− ${money(data.discount)}</td></tr>
-    <tr><td class="muted">VAT (16%)</td><td class="num">${money(data.vat)}</td></tr>
+    ${data.vatEnabled ? `<tr><td class="muted">VAT (${data.vatRate}%)</td><td class="num">${money(data.vat)}</td></tr>` : ""}
     <tr><td class="total">TOTAL PAID</td><td class="num total">${money(data.total)}</td></tr>
   </table>
   <div class="rule"></div>
@@ -186,6 +202,9 @@ export function receiptToHtml(data: ReceiptData) {
     <tr><td class="muted">Payment</td><td class="num">${escapeHtml(data.paymentMethod)} · ${escapeHtml(data.status.toUpperCase())}</td></tr>
     <tr><td class="muted">Reference</td><td class="num">${escapeHtml(data.paymentReference)}</td></tr>
   </table>
+  <div class="rule"></div>
+  ${code128bSvg(data.number, { height: 42 })}
+  <p class="center" style="font-size:9px;letter-spacing:1px;margin-top:2px">${escapeHtml(data.number)}</p>
   <div class="rule"></div>
   <p class="center muted" style="font-size:9px;line-height:1.5">
     Returns accepted within 7 days with this receipt and original packaging.<br />
@@ -227,7 +246,9 @@ export function downloadReceiptPdf(data: ReceiptData) {
   doc.setFontSize(8);
   doc.text(data.business.address, pageWidth / 2, y, { align: "center" });
   y += 4;
-  doc.text(`${data.business.phone} · ${data.business.email}`, pageWidth / 2, y, { align: "center" });
+  doc.text(`${data.business.phone} · ${data.business.email}`, pageWidth / 2, y, {
+    align: "center",
+  });
   y += 4;
   doc.text(`Tax PIN: ${data.business.taxId}`, pageWidth / 2, y, { align: "center" });
   y += 8;
@@ -294,8 +315,8 @@ export function downloadReceiptPdf(data: ReceiptData) {
   const summary: [string, string][] = [
     ["Subtotal", money(data.subtotal)],
     ["Discounts", `- ${money(data.discount)}`],
-    ["VAT (16%)", money(data.vat)],
   ];
+  if (data.vatEnabled) summary.push([`VAT (${data.vatRate}%)`, money(data.vat)]);
   for (const [label, value] of summary) {
     doc.text(label, 130, y);
     doc.text(value, pageWidth - margin, y, { align: "right" });

@@ -66,6 +66,18 @@ export function useSetSalePaymentReference() {
   }, [queryKeys.sales]);
 }
 
+export function useSetSaleVat() {
+  return useEntityMutation(async (input: { saleId: string; vat: number; total: number }) => {
+    const { error } = await requireSupabase().rpc("pos_set_sale_vat", {
+      p_sale_id: input.saleId,
+      p_vat: input.vat,
+      p_total: input.total,
+    });
+    if (error) throw error;
+    return input.saleId;
+  }, [queryKeys.sales]);
+}
+
 export function useRefundSale() {
   const queryClient = useQueryClient();
 

@@ -13,7 +13,7 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, QueryError, QueryLoading, SupabaseNotice } from "@/components/data/query-state";
@@ -36,11 +36,14 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useCustomers, useProducts, useSiteSettings, type CatalogProduct } from "@/lib/supabase/queries";
-import { useCompleteSale, useSetSalePaymentReference } from "@/lib/supabase/mutations";
+import { useCompleteSale, useSetSalePaymentReference, useSetSaleVat } from "@/lib/supabase/mutations";
 import { MpesaPaymentDialog, type PaidPayment } from "@/features/pos/mpesa-payment-dialog";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useBranches } from "@/lib/branches/branch-store";
-import { playScanBeep } from "@/lib/pos/beep";
+import { playErrorBeep, playScanBeep } from "@/lib/pos/beep";
+import { findProductByScanCode } from "@/lib/pos/product-lookup";
+import { useBarcodeScanner } from "@/hooks/use-barcode-scanner";
+import { usePosPreferences } from "@/hooks/use-pos-preferences";
 import {
   buildReceipt,
   downloadReceiptPdf,
@@ -50,7 +53,7 @@ import {
 import { ReceiptDocument } from "@/features/sales/receipt-document";
 import { formatKes } from "@/lib/format";
 
-const VAT_RATE = 0.16;
+const DEFAULT_VAT_RATE = 16;
 type PaymentMethod = "M-Pesa" | "Cash" | "Card";
 
 type CartLine = { product: CatalogProduct; quantity: number };
@@ -81,6 +84,8 @@ export function PosPage() {
   const settingsQuery = useSiteSettings();
   const completeSale = useCompleteSale();
   const setSalePaymentReference = useSetSalePaymentReference();
+  const setSaleVat = useSetSaleVat();
+  const { preferences } = usePosPreferences();
 
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState("");
@@ -89,6 +94,7 @@ export function PosPage() {
   const [method, setMethod] = useState<PaymentMethod>("M-Pesa");
   const [discount, setDiscount] = useState("0");
   const [scanValue, setScanValue] = useState("");
+  const scanInputRef = useRef<HTMLInputElement>(null);
   const [mpesaOpen, setMpesaOpen] = useState(false);
   const [mpesaAmount, setMpesaAmount] = useState(0);
   const [completed, setCompleted] = useState<{ receiptData: ReceiptData; paymentSuccess: boolean } | null>(
@@ -116,7 +122,10 @@ export function PosPage() {
   const subtotal = cart.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
   const discountValue = Math.min(Math.max(Number(discount) || 0, 0), subtotal);
   const taxable = subtotal - discountValue;
-  const vat = Math.round(taxable * VAT_RATE);
+  const parsedVatRate = Number(preferences.vatRate);
+  const vatRate = Number.isFinite(parsedVatRate) ? parsedVatRate : DEFAULT_VAT_RATE;
+  const vatEnabled = preferences.showVat && vatRate > 0;
+  const vat = vatEnabled ? Math.round(taxable * (vatRate / 100)) : 0;
   const total = taxable + vat;
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const customerLabel =
@@ -143,33 +152,47 @@ export function PosPage() {
     });
   };
 
-  const handleScan = (event: React.FormEvent) => {
-    event.preventDefault();
-    const code = scanValue.trim().toLowerCase();
+  const scanProduct = (rawCode: string) => {
+    const code = rawCode.trim();
     if (!code) return;
 
-    const product = products.find(
-      (entry) =>
-        entry.sku.toLowerCase() === code ||
-        entry.title.toLowerCase() === code ||
-        entry.id.toLowerCase() === code ||
-        entry.slug.toLowerCase() === code,
-    );
+    const product = findProductByScanCode(products, code);
     if (!product) {
-      toast.error("Barcode not recognised", { description: `No product matches “${scanValue.trim()}”.` });
-      setScanValue("");
+      playErrorBeep();
+      toast.error("Barcode not recognised", { description: `No product matches “${code}”.` });
       return;
     }
     if (product.stock <= 0) {
+      playErrorBeep();
       toast.error(`${product.title} is out of stock`);
-      setScanValue("");
       return;
     }
 
     addToCart(product);
     toast.success(`${product.title} added`, { description: `Scanned ${product.sku}` });
-    setScanValue("");
   };
+
+  const handleScan = (event: React.FormEvent) => {
+    event.preventDefault();
+    const value = scanValue;
+    setScanValue("");
+    scanProduct(value);
+    scanInputRef.current?.focus();
+  };
+
+  useBarcodeScanner({
+    enabled: !completed && !mpesaOpen,
+    onScan: (code) => {
+      scanProduct(code);
+      scanInputRef.current?.focus();
+    },
+  });
+
+  useEffect(() => {
+    // Keep the scanner target ready on desktop tills without popping the
+    // mobile keyboard on touch devices.
+    if (window.matchMedia("(pointer: fine)").matches) scanInputRef.current?.focus();
+  }, []);
 
   const changeQuantity = (productId: string, delta: number) => {
     setCart((current) =>
@@ -206,6 +229,22 @@ export function PosPage() {
       })),
     });
 
+    // The database records VAT at its own default rate. Keep the stored sale in
+    // sync with the till whenever VAT is disabled or a custom rate is used.
+    if (sale.id) {
+      const storedVat = Number(sale.vat ?? vat);
+      const storedTotal = Number(sale.total ?? total);
+      if (storedVat !== vat || storedTotal !== total) {
+        try {
+          await setSaleVat.mutateAsync({ saleId: sale.id, vat, total });
+        } catch (vatError) {
+          toast.error("VAT could not be updated on the saved sale", {
+            description: vatError instanceof Error ? vatError.message : "Unexpected error",
+          });
+        }
+      }
+    }
+
     if (paymentReference && sale.id) {
       try {
         await setSalePaymentReference.mutateAsync({
@@ -233,8 +272,10 @@ export function PosPage() {
       })),
       subtotal: Number(sale.subtotal ?? subtotal),
       discount: Number(sale.discount ?? discountValue),
-      vat: Number(sale.vat ?? vat),
-      total: Number(sale.total ?? total),
+      vat: vatEnabled ? vat : 0,
+      total: vatEnabled ? total : taxable,
+      vatRate,
+      vatEnabled,
       paymentMethod: method,
       paymentReference,
       status: sale.status,
@@ -385,10 +426,12 @@ export function PosPage() {
               />
             </div>
           </div>
-          <div className="flex justify-between text-muted-foreground">
-            <span>VAT (16%)</span>
-            <span className="font-medium text-card-foreground">{formatKes(vat)}</span>
-          </div>
+          {vatEnabled ? (
+            <div className="flex justify-between text-muted-foreground">
+              <span>VAT ({vatRate}%)</span>
+              <span className="font-medium text-card-foreground">{formatKes(vat)}</span>
+            </div>
+          ) : null}
         </div>
         <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
           <span className="text-[11px] font-medium text-muted-foreground">Total due</span>
@@ -476,6 +519,7 @@ export function PosPage() {
             onClick={() => {
               setCart([]);
               setDiscount("0");
+              scanInputRef.current?.focus();
               toast.info("New sale started");
             }}
           >
@@ -518,11 +562,17 @@ export function PosPage() {
               Scan barcode or SKU
             </label>
             <input
+              ref={scanInputRef}
               id="pos-scan"
+              name="pos-scan"
               value={scanValue}
               onChange={(event) => setScanValue(event.target.value)}
-              placeholder="Scan barcode / SKU, then press Enter"
+              placeholder="Scanner ready — scan barcode or type SKU"
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="enter"
               className="h-7 min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-muted-foreground"
             />
             <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-[10px]">

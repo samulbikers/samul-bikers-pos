@@ -65,7 +65,7 @@ export function ReceiptDocument({ data }: { data: ReceiptData }) {
       <div className="space-y-1">
         <Row label="Subtotal" value={formatKes(data.subtotal)} />
         <Row label="Discounts" value={`− ${formatKes(data.discount)}`} />
-        <Row label="VAT (16%)" value={formatKes(data.vat)} />
+        {data.vatEnabled ? <Row label={`VAT (${data.vatRate}%)`} value={formatKes(data.vat)} /> : null}
         <div className="my-1 border-t border-dashed border-border" />
         <Row label="TOTAL PAID" value={formatKes(data.total)} strong />
       </div>

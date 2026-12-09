@@ -1,5 +1,4 @@
-import { Bell, CreditCard, Info, Moon, Palette, ReceiptText, Save, Store, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bell, CreditCard, Info, Moon, Palette, Printer, ReceiptText, Save, Store, Sun } from "lucide-react";
 import { toast } from "sonner";
 
 import { QueryError, QueryLoading } from "@/components/data/query-state";
@@ -10,60 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTheme } from "@/hooks/use-theme";
+import { usePosPreferences } from "@/hooks/use-pos-preferences";
+import { printTestPage } from "@/lib/printing/test-page";
+import type { PaperWidth } from "@/lib/settings/preferences";
 import { useSiteSettings } from "@/lib/supabase/queries";
-
-const LOCAL_KEY = "samul-pos-preferences";
-
-type LocalPreferences = {
-  receiptPrefix: string;
-  vatRate: string;
-  receiptFooter: string;
-  showVat: boolean;
-  autoPrint: boolean;
-  mpesa: boolean;
-  cash: boolean;
-  card: boolean;
-  lowStock: boolean;
-  dailySummary: boolean;
-  largeSale: boolean;
-};
-
-const defaultPreferences: LocalPreferences = {
-  receiptPrefix: "SBH-",
-  vatRate: "16",
-  receiptFooter: "Asante sana · Ride safe",
-  showVat: true,
-  autoPrint: true,
-  mpesa: true,
-  cash: true,
-  card: false,
-  lowStock: true,
-  dailySummary: true,
-  largeSale: false,
-};
-
-function useLocalPreferences() {
-  const [preferences, setPreferences] = useState<LocalPreferences>(defaultPreferences);
-
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(LOCAL_KEY);
-      if (stored) setPreferences({ ...defaultPreferences, ...(JSON.parse(stored) as Partial<LocalPreferences>) });
-    } catch {
-      // Ignore malformed local preferences and keep defaults.
-    }
-  }, []);
-
-  const update = (patch: Partial<LocalPreferences>) => {
-    setPreferences((current) => {
-      const next = { ...current, ...patch };
-      window.localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
-      return next;
-    });
-  };
-
-  return { preferences, update };
-}
 
 function ReadOnlyField({ id, label, value, hint }: { id: string; label: string; value: string; hint?: string }) {
   return (
@@ -106,7 +55,7 @@ function ToggleRow({
 export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const settingsQuery = useSiteSettings();
-  const { preferences, update } = useLocalPreferences();
+  const { preferences, update } = usePosPreferences();
   const settings = settingsQuery.data;
 
   const saveLocally = (section: string) =>
@@ -197,7 +146,7 @@ export function SettingsPage() {
         <TabsContent value="receipts" className="mt-4">
           <section className="rounded-lg border border-border bg-card p-4 shadow-[0_1px_2px_var(--card-shadow)] sm:p-5">
             <h3 className="text-[14px] font-semibold text-card-foreground">Receipt & tax</h3>
-            <p className="mt-1 text-[11px] text-muted-foreground">Numbering and VAT presentation for printed receipts.</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">Numbering, VAT charging and presentation for printed receipts.</p>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="receipt-prefix" className="text-[11px]">
@@ -218,10 +167,15 @@ export function SettingsPage() {
                 <Input
                   id="receipt-vat"
                   value={preferences.vatRate}
+                  disabled={!preferences.showVat}
                   onChange={(event) => update({ vatRate: event.target.value.replace(/[^0-9.]/g, "") })}
                   className="h-9 text-[11px]"
                 />
-                <p className="text-[10px] text-muted-foreground">The POS currently records VAT at 16%.</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {preferences.showVat
+                    ? "VAT is added to every sale at this rate and shown on the receipt."
+                    : "VAT is switched off. Sales are invoiced without VAT."}
+                </p>
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="receipt-footer" className="text-[11px]">
@@ -238,8 +192,8 @@ export function SettingsPage() {
             <div className="mt-3">
               <ToggleRow
                 id="receipt-show-vat"
-                label="Show VAT breakdown"
-                description="Print the net amount and VAT on every receipt."
+                label="Charge VAT"
+                description="Add VAT to every sale and print the breakdown on receipts. Turn off to sell VAT-free."
                 checked={preferences.showVat}
                 onCheckedChange={(checked) => update({ showVat: checked })}
               />
@@ -249,6 +203,49 @@ export function SettingsPage() {
                 description="Send the receipt to the till printer as soon as a sale completes."
                 checked={preferences.autoPrint}
                 onCheckedChange={(checked) => update({ autoPrint: checked })}
+              />
+            </div>
+
+            <div className="mt-4 rounded-md border border-border p-3">
+              <div className="flex items-center gap-2">
+                <Printer aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                <h4 className="text-[12px] font-semibold text-card-foreground">Thermal printer</h4>
+              </div>
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                Match the paper roll loaded in your receipt printer. Receipts and Z reports print edge to edge at this width.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <div className="space-y-1.5">
+                  <Label htmlFor="printer-paper" className="text-[11px]">
+                    Paper width
+                  </Label>
+                  <select
+                    id="printer-paper"
+                    value={preferences.paperWidth}
+                    onChange={(event) => update({ paperWidth: event.target.value as PaperWidth })}
+                    className="h-9 w-full cursor-pointer rounded-md border border-input bg-transparent px-2.5 text-[11px] text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="80">80 mm (standard thermal roll)</option>
+                    <option value="58">58 mm (compact thermal roll)</option>
+                  </select>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 gap-1.5"
+                  onClick={() => printTestPage(settings?.business_name ?? "Samul Bikers")}
+                >
+                  <Printer aria-hidden="true" className="size-3.5" />
+                  Print test page
+                </Button>
+              </div>
+              <ToggleRow
+                id="printer-scanner-beep"
+                label="Scanner beep"
+                description="Sound a short confirmation tone when a barcode is scanned."
+                checked={preferences.scannerBeep}
+                onCheckedChange={(checked) => update({ scannerBeep: checked })}
               />
             </div>
             <div className="mt-3 flex justify-end border-t border-border pt-3">
