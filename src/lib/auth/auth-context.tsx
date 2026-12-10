@@ -10,6 +10,7 @@ import {
 
 import {
   authenticate,
+  changeOwnPin,
   clearSession,
   createStaffAccount,
   deleteStaffAccount,
@@ -17,6 +18,8 @@ import {
   loadSession,
   resetAccountPin,
   saveSession,
+  toSession,
+  updateOwnProfile,
   updateStaffAccount,
   type AuthAccount,
   type AuthSession,
@@ -40,6 +43,8 @@ type AuthContextValue = {
   updateStaff: (accountId: string, input: UpdateStaffInput) => Promise<AccountResult>;
   deleteStaff: (accountId: string) => Promise<AccountResult>;
   resetPin: (accountId: string, pin: string) => Promise<AccountResult>;
+  updateProfile: (input: { name: string; username: string }) => Promise<AccountResult>;
+  changePin: (input: { currentPin: string; newPin: string }) => Promise<AccountResult>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -131,9 +136,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refreshAccounts],
   );
 
+  const updateProfile = useCallback(
+    async (input: { name: string; username: string }): Promise<AccountResult> => {
+      if (!user) return { ok: false, error: "You are not signed in." };
+      const result = await updateOwnProfile(user.id, input);
+      if (result.ok) {
+        saveSession(result.account);
+        setUser(toSession(result.account));
+        await refreshAccounts();
+      }
+      return result;
+    },
+    [refreshAccounts, user],
+  );
+
+  const changePin = useCallback(
+    async (input: { currentPin: string; newPin: string }): Promise<AccountResult> => {
+      if (!user) return { ok: false, error: "You are not signed in." };
+      return changeOwnPin(user.id, input);
+    },
+    [user],
+  );
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, accounts, isReady, signIn, signOut, addStaff, updateStaff, deleteStaff, resetPin }),
-    [user, accounts, isReady, signIn, signOut, addStaff, updateStaff, deleteStaff, resetPin],
+    () => ({
+      user,
+      accounts,
+      isReady,
+      signIn,
+      signOut,
+      addStaff,
+      updateStaff,
+      deleteStaff,
+      resetPin,
+      updateProfile,
+      changePin,
+    }),
+    [
+      user,
+      accounts,
+      isReady,
+      signIn,
+      signOut,
+      addStaff,
+      updateStaff,
+      deleteStaff,
+      resetPin,
+      updateProfile,
+      changePin,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

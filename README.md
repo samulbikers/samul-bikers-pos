@@ -85,13 +85,15 @@ The till accepts standard USB/Bluetooth **keyboard-wedge (HID)** barcode scanner
 ### Thermal printers
 
 - Install the printer with its Windows/Android driver, then print a receipt once and select it as the browser's default printer. In Chrome or Edge, enable **kiosk printing** (`--kiosk-printing`) to skip the print dialog for one-tap receipts.
-- Set the roll size under **Settings → Receipt & tax → Thermal printer** (80 mm standard or 58 mm compact). Receipts and Z reports are rendered at that width with zero page margins, monospace text and no background colours.
+- Set the receipt print size under **Settings → Receipt & tax → Receipt printer**: 80 mm or 58 mm thermal roll, or A5/A4 for a sheet printer. Receipts and Z reports are rendered for that size with monospace text and no background colours, and each receipt is forced onto a single page so it never splits.
 - Use **Print test page** to confirm alignment, text width and barcode quality before going live.
 - Every printed receipt includes a Code 128 barcode of the receipt number, so it can be scanned later for returns or lookups.
 
 ## Sign-in
 
 Staff sign in with a username and 4-digit PIN. Accounts are verified against the Supabase `pos_staff_accounts` table through the `pos_staff_login` RPC.
+
+Every user can open **Settings → My profile** to update their own display name, username and 4-digit sign-in PIN (the current PIN is required). The owner account is `acct-owner`.
 
 | Role | Username | PIN |
 | --- | --- | --- |

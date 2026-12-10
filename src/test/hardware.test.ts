@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { findProductByScanCode } from "@/lib/pos/product-lookup";
 import { code128bSvg, encodeCode128B } from "@/lib/printing/barcode";
+import { buildPrintHtml } from "@/lib/printing/print-document";
 import { buildReceipt, receiptToHtml } from "@/lib/receipts/receipt";
 
 const products = [
@@ -62,5 +63,31 @@ describe("Code 128 receipt barcode", () => {
     });
 
     expect(receiptToHtml(receipt)).toContain('aria-label="Barcode SBH-00045"');
+  });
+});
+
+describe("Receipt print sizes", () => {
+  it("keeps a thermal receipt on one continuous roll", () => {
+    const html = buildPrintHtml("Receipt", "<p>Hello</p>", "80");
+
+    expect(html).toContain("@page { size: 80mm auto; margin: 0; }");
+    expect(html).toContain("break-inside: avoid");
+    expect(html).toContain('data-print-size="80"');
+  });
+
+  it("lays out A4 and A5 receipts on a single sheet", () => {
+    expect(buildPrintHtml("Receipt", "<p>Hello</p>", "a4")).toContain(
+      "@page { size: A4 portrait; margin: 12mm; }",
+    );
+    expect(buildPrintHtml("Receipt", "<p>Hello</p>", "a5")).toContain(
+      "@page { size: A5 portrait; margin: 8mm; }",
+    );
+  });
+
+  it("uses the compact 58 mm roll layout", () => {
+    const html = buildPrintHtml("Receipt", "<p>Hello</p>", "58");
+
+    expect(html).toContain("@page { size: 58mm auto; margin: 0; }");
+    expect(html).toContain("font-size: 9px");
   });
 });

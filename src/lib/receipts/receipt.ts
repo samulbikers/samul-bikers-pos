@@ -3,6 +3,7 @@ import { jsPDF } from "jspdf";
 import { formatNairobiDate } from "@/lib/format";
 import { code128bSvg } from "@/lib/printing/barcode";
 import { printDocument } from "@/lib/printing/print-document";
+import { readPosPreferences } from "@/lib/settings/preferences";
 import type { DbSale, DbSiteSettings } from "@/lib/supabase/types";
 
 export type ReceiptLine = {
@@ -39,6 +40,7 @@ export type ReceiptData = {
   paymentMethod: string;
   paymentReference: string;
   status: string;
+  footer: string;
 };
 
 function money(value: number) {
@@ -91,6 +93,7 @@ export function buildReceipt(input: {
   paymentMethod: string;
   paymentReference?: string | undefined;
   status?: string;
+  footer?: string | undefined;
   settings: DbSiteSettings | null | undefined;
   branch: string;
 }): ReceiptData {
@@ -114,6 +117,7 @@ export function buildReceipt(input: {
       input.paymentReference?.trim() ||
       `${input.paymentMethod.toUpperCase().replace(/[^A-Z]/g, "-")}-${input.receipt}`,
     status: input.status ?? "Paid",
+    footer: input.footer ?? readPosPreferences().receiptFooter,
   };
 }
 
@@ -206,11 +210,7 @@ export function receiptToHtml(data: ReceiptData) {
   ${code128bSvg(data.number, { height: 42 })}
   <p class="center" style="font-size:9px;letter-spacing:1px;margin-top:2px">${escapeHtml(data.number)}</p>
   <div class="rule"></div>
-  <p class="center muted" style="font-size:9px;line-height:1.5">
-    Returns accepted within 7 days with this receipt and original packaging.<br />
-    Warranty claims require this receipt.<br /><br />
-    Thank you for shopping with us — ride safe.
-  </p>`;
+  <p class="center muted" style="font-size:9px;line-height:1.5">${escapeHtml(data.footer)}</p>`;
 }
 
 function escapeHtml(value: string) {
@@ -291,17 +291,24 @@ export function downloadReceiptPdf(data: ReceiptData) {
   y += 5;
   doc.setFont("helvetica", "normal");
 
+  // Fit every line item on one page: tighten the row step (and font) instead of
+  // spilling a receipt onto a second page.
+  const pages = doc.internal.pageSize.getHeight();
+  const rowsHeight = Math.max(30, pages - y - 70);
+  const step = Math.max(3.2, Math.min(5, rowsHeight / Math.max(data.lines.length, 1)));
+
   for (const line of data.lines) {
-    if (y > 250) {
-      doc.addPage();
-      y = 20;
-    }
+    if (step < 4) doc.setFontSize(7);
     const title = doc.splitTextToSize(line.title, 85) as string[];
     doc.text(title, margin, y);
     doc.text(String(line.quantity), 128, y, { align: "right" });
     doc.text(money(line.unitPrice), 165, y, { align: "right" });
     doc.text(money(line.lineTotal), pageWidth - margin, y, { align: "right" });
-    y += Math.max(5, title.length * 4.5);
+    y += Math.max(step, title.length * step * 0.9);
+  }
+  if (step < 4) {
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
   }
 
   if (!data.lines.length) {
@@ -339,14 +346,8 @@ export function downloadReceiptPdf(data: ReceiptData) {
 
   doc.setFontSize(8);
   doc.setTextColor(90);
-  doc.text(
-    "Returns accepted within 7 days with this receipt and original packaging. Warranty claims require this receipt.",
-    margin,
-    y,
-    { maxWidth: pageWidth - margin * 2 },
-  );
-  y += 6;
-  doc.text("Thank you for shopping with us — ride safe.", margin, y);
+  const footer = doc.splitTextToSize(data.footer, pageWidth - margin * 2) as string[];
+  doc.text(footer, margin, y);
 
   doc.save(receiptFileName(data));
 }

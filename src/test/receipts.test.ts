@@ -57,7 +57,14 @@ describe("Official receipt", () => {
     expect(html).toContain("TOTAL PAID");
     expect(html).toContain("M-Pesa");
     expect(html).toContain("Reference");
-    expect(html).toContain("Returns accepted");
+    expect(html).toContain("Thank you for shopping with us");
+  });
+
+  it("no longer prints a goods-return policy on the receipt", () => {
+    const html = receiptToHtml(receipt);
+
+    expect(html).not.toContain("Returns accepted");
+    expect(html).not.toContain("Warranty claims");
   });
 
   it("shows the attendant's first name with their staff username", () => {

@@ -77,14 +77,7 @@ export function ReceiptDocument({ data }: { data: ReceiptData }) {
       </div>
 
       <div className="my-3 border-t border-dashed border-border" />
-      <p className="text-center text-[9px] leading-relaxed text-muted-foreground">
-        Returns accepted within 7 days with this receipt and original packaging.
-        <br />
-        Warranty claims require this receipt.
-        <br />
-        <br />
-        Thank you for shopping with us — ride safe.
-      </p>
+      <p className="text-center text-[9px] leading-relaxed text-muted-foreground">{data.footer}</p>
       {!mathBalances ? (
         <p className="mt-3 rounded border border-destructive/30 bg-destructive/5 p-2 text-center text-[9px] text-destructive">
           Total check failed: subtotal − discount + VAT does not equal total.

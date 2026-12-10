@@ -131,10 +131,15 @@ export function clearSession() {
 }
 
 function failure(error: unknown): AccountResult {
-  return {
-    ok: false,
-    error: error instanceof Error ? error.message : "Unexpected error",
-  };
+  const message = error instanceof Error ? error.message : "Unexpected error";
+  if (message.includes("pos_profile_")) {
+    return {
+      ok: false,
+      error:
+        "Profile editing is not enabled on this database yet — apply the latest Supabase migration.",
+    };
+  }
+  return { ok: false, error: message };
 }
 
 export async function createStaffAccount(input: NewStaffInput): Promise<AccountResult> {
@@ -191,6 +196,44 @@ export async function resetAccountPin(accountId: string, pin: string): Promise<A
     if (error) throw error;
     const row = ((data ?? []) as DbStaffAccount[])[0];
     if (!row) throw new Error("The PIN was not reset.");
+    return { ok: true, account: toAccount(row) };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function updateOwnProfile(
+  accountId: string,
+  input: { name: string; username: string },
+): Promise<AccountResult> {
+  try {
+    const { data, error } = await requireSupabase().rpc("pos_profile_update", {
+      p_id: accountId,
+      p_name: input.name.trim(),
+      p_username: input.username.trim().toLowerCase(),
+    });
+    if (error) throw error;
+    const row = ((data ?? []) as DbStaffAccount[])[0];
+    if (!row) throw new Error("The profile was not updated.");
+    return { ok: true, account: toAccount(row) };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function changeOwnPin(
+  accountId: string,
+  input: { currentPin: string; newPin: string },
+): Promise<AccountResult> {
+  try {
+    const { data, error } = await requireSupabase().rpc("pos_profile_change_pin", {
+      p_id: accountId,
+      p_current_pin: input.currentPin,
+      p_new_pin: input.newPin,
+    });
+    if (error) throw error;
+    const row = ((data ?? []) as DbStaffAccount[])[0];
+    if (!row) throw new Error("The PIN was not changed.");
     return { ok: true, account: toAccount(row) };
   } catch (error) {
     return failure(error);
