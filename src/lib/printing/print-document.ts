@@ -23,7 +23,7 @@ function layoutFor(printSize: ReceiptPrintSize): PageLayout {
         margin: "0",
         bodyWidth: "58mm",
         baseFont: "9px",
-        detailFont: "9px",
+        detailFont: "8px",
         totalFont: "12px",
         sheetPadding: "2mm 2mm 6mm",
       };
@@ -43,7 +43,7 @@ function layoutFor(printSize: ReceiptPrintSize): PageLayout {
         margin: "12mm",
         bodyWidth: "auto",
         baseFont: "11px",
-        detailFont: "11px",
+        detailFont: "10px",
         totalFont: "16px",
         sheetPadding: "0",
       };
@@ -53,7 +53,7 @@ function layoutFor(printSize: ReceiptPrintSize): PageLayout {
         margin: "0",
         bodyWidth: "80mm",
         baseFont: "11px",
-        detailFont: "11px",
+        detailFont: "10px",
         totalFont: "15px",
         sheetPadding: "2mm 2mm 6mm",
       };
@@ -97,9 +97,7 @@ export function buildPrintHtml(
   .sheet {
     width: 100%;
     padding: ${layout.sheetPadding};
-    break-inside: avoid;
-    page-break-inside: avoid;
-    overflow: hidden;
+    overflow: visible;
   }
   h1, h2, h3, p { margin: 0; }
   table { width: 100%; border-collapse: collapse; }
@@ -112,16 +110,41 @@ export function buildPrintHtml(
     page-break-inside: avoid;
   }
   th { text-align: left; border-bottom: 1px dashed #000; }
-  .num { text-align: right; white-space: nowrap; }
+  .num { text-align: right; overflow-wrap: anywhere; }
+  .nowrap { white-space: nowrap; }
   .center { text-align: center; }
   .rule { border-top: 1px dashed #000; margin: 6px 0; page-break-after: avoid; }
   .muted { color: #000; }
   .total { font-size: ${layout.totalFont}; font-weight: 700; }
-  svg { max-width: 100%; }
+  .receipt-meta td:first-child { width: 36%; }
+  .receipt-items { table-layout: fixed; }
+  .receipt-items .item-col { width: 36%; }
+  .receipt-items .qty-col { width: 10%; }
+  .receipt-items .unit-col, .receipt-items .total-col { width: 27%; }
+  .receipt-items th, .receipt-items td { font-size: ${layout.detailFont}; }
+  .receipt-items tbody tr { break-inside: avoid; page-break-inside: avoid; }
+  .receipt-summary td:first-child { width: 48%; }
+  .receipt-summary td:last-child { width: 52%; }
+  .receipt-payment td:first-child { width: 30%; }
+  .receipt-payment td:last-child { width: 70%; }
+  .receipt-end {
+    /* Keep footer + barcode together at the receipt tail, without ejecting a new page. */
+    break-inside: avoid;
+    page-break-inside: avoid;
+    padding-bottom: 2mm;
+  }
+  .receipt-barcode { margin-top: 4mm; }
+  .receipt-barcode svg { display: block; width: 100%; max-width: 100%; height: auto; }
+  /* Bottom padding provides tear/cutter clearance; the printer driver controls the actual cut. */
   @media print {
     html, body { padding: 0; }
+    .sheet { break-inside: auto; page-break-inside: auto; }
     .no-print { display: none; }
   }
+  body[data-print-size="58"] .receipt-items .item-col { width: 28%; }
+  body[data-print-size="58"] .receipt-items .qty-col { width: 10%; }
+  body[data-print-size="58"] .receipt-items .unit-col,
+  body[data-print-size="58"] .receipt-items .total-col { width: 31%; }
 </style>
 </head>
 <body data-print-size="${printSize}"><div class="sheet">${bodyHtml}</div></body>

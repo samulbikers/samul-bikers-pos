@@ -60,6 +60,16 @@ describe("Official receipt", () => {
     expect(html).toContain("Thank you for shopping with us");
   });
 
+  it("places the barcode after payment and the footer at the receipt tail", () => {
+    const html = receiptToHtml(receipt);
+
+    expect(html.indexOf("· PAID")).toBeLessThan(html.indexOf("Thank you for shopping with us"));
+    expect(html.indexOf("Thank you for shopping with us")).toBeLessThan(
+      html.indexOf('aria-label="Barcode SBH-00045"'),
+    );
+    expect(html).toContain('class="receipt-barcode"');
+  });
+
   it("no longer prints a goods-return policy on the receipt", () => {
     const html = receiptToHtml(receipt);
 

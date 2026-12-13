@@ -165,9 +165,9 @@ export function receiptToHtml(data: ReceiptData) {
     .map(
       (line) => `<tr>
         <td>${escapeHtml(line.title)}</td>
-        <td class="num">${line.quantity}</td>
-        <td class="num">${money(line.unitPrice)}</td>
-        <td class="num">${money(line.lineTotal)}</td>
+        <td class="num nowrap">${line.quantity}</td>
+        <td class="num nowrap">${money(line.unitPrice)}</td>
+        <td class="num nowrap">${money(line.lineTotal)}</td>
       </tr>`,
     )
     .join("");
@@ -182,7 +182,7 @@ export function receiptToHtml(data: ReceiptData) {
   <div class="rule"></div>
   <p class="center" style="font-size:12px;font-weight:700;letter-spacing:1px">OFFICIAL RECEIPT</p>
   <div class="rule"></div>
-  <table>
+  <table class="receipt-meta">
     <tr><td class="muted">Receipt No.</td><td class="num">${escapeHtml(data.number)}</td></tr>
     <tr><td class="muted">Date &amp; time</td><td class="num">${escapeHtml(data.date)}</td></tr>
     <tr><td class="muted">Till</td><td class="num">${escapeHtml(data.till)}</td></tr>
@@ -190,27 +190,32 @@ export function receiptToHtml(data: ReceiptData) {
     <tr><td class="muted">Customer</td><td class="num">${escapeHtml(data.customer)}</td></tr>
   </table>
   <div class="rule"></div>
-  <table>
+  <table class="receipt-items">
+    <colgroup><col class="item-col" /><col class="qty-col" /><col class="unit-col" /><col class="total-col" /></colgroup>
     <thead><tr><th>ITEM</th><th class="num">QTY</th><th class="num">UNIT</th><th class="num">TOTAL</th></tr></thead>
     <tbody>${lines || '<tr><td colspan="4" class="muted">No line items</td></tr>'}</tbody>
   </table>
   <div class="rule"></div>
-  <table>
-    <tr><td class="muted">Subtotal</td><td class="num">${money(data.subtotal)}</td></tr>
-    <tr><td class="muted">Discounts</td><td class="num">− ${money(data.discount)}</td></tr>
-    ${data.vatEnabled ? `<tr><td class="muted">VAT (${data.vatRate}%)</td><td class="num">${money(data.vat)}</td></tr>` : ""}
-    <tr><td class="total">TOTAL PAID</td><td class="num total">${money(data.total)}</td></tr>
+  <table class="receipt-summary">
+    <tr><td class="muted">Subtotal</td><td class="num nowrap">${money(data.subtotal)}</td></tr>
+    <tr><td class="muted">Discounts</td><td class="num nowrap">− ${money(data.discount)}</td></tr>
+    ${data.vatEnabled ? `<tr><td class="muted">VAT (${data.vatRate}%)</td><td class="num nowrap">${money(data.vat)}</td></tr>` : ""}
+    <tr><td class="total">TOTAL PAID</td><td class="num nowrap total">${money(data.total)}</td></tr>
   </table>
   <div class="rule"></div>
-  <table>
+  <table class="receipt-payment">
     <tr><td class="muted">Payment</td><td class="num">${escapeHtml(data.paymentMethod)} · ${escapeHtml(data.status.toUpperCase())}</td></tr>
     <tr><td class="muted">Reference</td><td class="num">${escapeHtml(data.paymentReference)}</td></tr>
   </table>
-  <div class="rule"></div>
-  ${code128bSvg(data.number, { height: 42 })}
-  <p class="center" style="font-size:9px;letter-spacing:1px;margin-top:2px">${escapeHtml(data.number)}</p>
-  <div class="rule"></div>
-  <p class="center muted" style="font-size:9px;line-height:1.5">${escapeHtml(data.footer)}</p>`;
+  <div class="receipt-end">
+    <div class="rule"></div>
+    <p class="center muted" style="font-size:9px;line-height:1.5">${escapeHtml(data.footer)}</p>
+    <!-- Keep the barcode last so it exits at the receipt tail, after payment and footer. -->
+    <div class="receipt-barcode">
+      ${code128bSvg(data.number, { height: 42 })}
+      <p class="center muted" style="font-size:9px;letter-spacing:1px;margin-top:2px">${escapeHtml(data.number)}</p>
+    </div>
+  </div>`;
 }
 
 function escapeHtml(value: string) {

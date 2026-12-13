@@ -88,6 +88,17 @@ describe("Receipt print sizes", () => {
     const html = buildPrintHtml("Receipt", "<p>Hello</p>", "58");
 
     expect(html).toContain("@page { size: 58mm auto; margin: 0; }");
-    expect(html).toContain("font-size: 9px");
+    expect(html).toContain("font-size: 8px");
+    expect(html).toContain('body[data-print-size="58"] .receipt-items .unit-col');
+    expect(html).toContain("Bottom padding provides tear/cutter clearance");
+  });
+
+  it("uses fixed receipt columns and keeps the barcode tail intact", () => {
+    const html = buildPrintHtml("Receipt", "<p>Hello</p>", "80");
+
+    expect(html).toContain(".receipt-items { table-layout: fixed; }");
+    expect(html).toContain(".nowrap { white-space: nowrap; }");
+    expect(html).toContain(".receipt-end");
+    expect(html).toContain("break-inside: avoid");
   });
 });
